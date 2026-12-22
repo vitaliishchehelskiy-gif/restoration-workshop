@@ -15,6 +15,8 @@ export class Input {
   readonly keys = new Set<string>();
   /** Nothing reacts while YouTube keeps the game paused. */
   paused = false;
+  /** Game pixels in one CSS pixel. */
+  scale = 1;
   private pointerId: number | null = null;
 
   constructor(canvas: HTMLCanvasElement, handler: InputHandler) {
@@ -28,11 +30,11 @@ export class Input {
       } catch {
         // The pointer may already be gone; events still reach the canvas without capture.
       }
-      handler.down(e.clientX, e.clientY, isTouch(e));
+      handler.down(e.clientX * this.scale, e.clientY * this.scale, isTouch(e));
     });
     canvas.addEventListener('pointermove', (e) => {
       if (this.pointerId === null ? isTouch(e) : e.pointerId !== this.pointerId) return;
-      handler.move(e.clientX, e.clientY, isTouch(e));
+      handler.move(e.clientX * this.scale, e.clientY * this.scale, isTouch(e));
     });
     const end = (e: PointerEvent) => {
       if (e.pointerId !== this.pointerId) return;

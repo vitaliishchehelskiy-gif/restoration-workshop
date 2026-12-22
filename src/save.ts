@@ -49,6 +49,8 @@ export interface Profile {
   /** Orders finished for every customer. */
   friends: number[];
   board: Offer[];
+  /** The end of the story has been announced. */
+  finished: boolean;
   /** Volume steps, 0 to MAX_VOLUME. */
   toolSound: number;
   chimes: number;
@@ -119,6 +121,7 @@ export const newProfile = (): Profile => ({
   lights: 0,
   friends: Array(CLIENTS).fill(0),
   board: [],
+  finished: false,
   toolSound: MAX_VOLUME,
   chimes: MAX_VOLUME,
   vibration: true,
@@ -219,6 +222,7 @@ export function parseSave(text: string): SaveData | null {
         lights: int(p.lights, 0, 3, 0),
         friends: Array.from({ length: CLIENTS }, (_, i) => int(friends[i], 0, 1e9, 0)),
         board: Array.isArray(p.board) ? p.board.slice(0, 3).flatMap(parseOffer) : [],
+        finished: p.finished === true,
         toolSound: int(p.toolSound, 0, MAX_VOLUME, MAX_VOLUME),
         chimes: int(p.chimes, 0, MAX_VOLUME, MAX_VOLUME),
         vibration: p.vibration !== false,

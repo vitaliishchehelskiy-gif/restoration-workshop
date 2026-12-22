@@ -132,6 +132,15 @@ export function drawParcel(golden: boolean): Graphics {
   return g;
 }
 
+/** Medal for the finished story. */
+export function drawMedal(): Graphics {
+  return new Graphics()
+    .poly([-24, -40, -4, -40, 8, -4, -10, -4]).fill(0xb8322a)
+    .poly([24, -40, 4, -40, -8, -4, 10, -4]).fill(0xd2452f)
+    .circle(0, 14, 25).fill(0xe9b93f).stroke({ width: 3, color: 0x8a6116 })
+    .star(0, 14, 5, 16, 7).fill(0xfff0d2);
+}
+
 export function drawGear(): Graphics {
   const g = new Graphics();
   for (let i = 0; i < 8; i++) {

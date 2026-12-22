@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 // CSP-safe uniform upload: must be imported before the renderer starts.
 import 'pixi.js/unsafe-eval';
-import { Application, Container, Ticker } from 'pixi.js';
+import { Application, Container, Graphics, Text, Ticker } from 'pixi.js';
 import { GameAudio, MAX_VOLUME } from './audio';
 import { fillBoard, takeOffer } from './board';
 import { Decor, GOODS, LIGHT_PRICES, useGood, WOODS } from './decor';
@@ -36,17 +36,43 @@ const HELP_REFUND = 100;
 /** Offline earnings below this are added silently. */
 const INCOME_POPUP = 5;
 
+/** Above this height or width of the window everything grows with it: 48 px buttons are tiny on a large monitor. */
+const BASE_SIZE = 900;
+
 async function start() {
   const app = new Application();
   await app.init({
     preference: 'webgl',
-    resizeTo: window,
     antialias: true,
     autoDensity: true,
-    resolution: Math.min(window.devicePixelRatio || 1, 2),
     background: 0x1c1410,
   });
   document.body.appendChild(app.canvas);
+
+  /** Fit the canvas to the window; returns the size of a CSS pixel in game pixels. */
+  function fit() {
+    const [width, height] = [Math.max(1, innerWidth), Math.max(1, innerHeight)];
+    const zoom = Math.max(1, Math.min(width, height) / BASE_SIZE);
+    app.renderer.resize(width / zoom, height / zoom, Math.min(devicePixelRatio || 1, 2) * zoom);
+    Object.assign(app.canvas.style, { width: `${width}px`, height: `${height}px` });
+    return 1 / zoom;
+  }
+  fit();
+
+  // The loading screen goes first: baking the textures and reading the save take a moment.
+  const loading = new Container();
+  const loadingText = new Text({ text: words.loading, style: { fontFamily: 'Georgia, "Times New Roman", serif', fontWeight: '700', fontSize: 28, fill: 0xf5c76a } });
+  loadingText.anchor.set(0.5);
+  const loadingDots = [-1, 0, 1].map((i) => new Graphics().circle(i * 24, 40, 6).fill(0xfff0d2));
+  loading.addChild(loadingText, ...loadingDots);
+  loading.position.set(app.screen.width / 2, app.screen.height / 2);
+  const animateLoading = () => loadingDots.forEach((dot, i) => (dot.alpha = 0.35 + 0.65 * Math.max(0, Math.sin(performance.now() / 200 - i * 0.9))));
+  app.stage.addChild(loading);
+  app.ticker.add(animateLoading);
+  app.render();
+  platform.firstFrameReady();
+  // Let the browser show it before the long work.
+  await new Promise((done) => setTimeout(done));
 
   const noise = new NoiseMap(1907);
   const grime = new Grime(noise);
@@ -138,6 +164,7 @@ async function start() {
 
   function relayout(snap: boolean) {
     const { width, height } = app.screen;
+    panel.density = popup.density = app.renderer.resolution;
     layout = computeLayout(width, height, buttonCount(), profile.lefty);
     if (screen === 'work' && item) ui.setTray(tray(), offer());
     ui.resize(layout, profile.lefty);
@@ -173,6 +200,7 @@ async function start() {
     else panel.clear();
     if (income > 0) popup.income(layout, income, platform.rewardedAvailable);
     else if (settings) popup.settings(layout, profile, { vibration: 'vibrate' in navigator, leave: screen === 'work' && !work.finished });
+    else if (theEnd) popup.theEnd(layout);
     else popup.clear();
     particles.density = profile.effects ? 1 : 0.25;
     purse.view.position.set(8, 8);
@@ -195,6 +223,8 @@ async function start() {
   let income = 0;
   /** The settings window is open. */
   let settings = false;
+  /** The window about the end of the story is open. */
+  let theEnd = false;
   /** Unfinished item left on the bench while the player looks around the workshop. */
   let parked: Work | null = null;
   let lastAd = -Infinity;
@@ -263,6 +293,10 @@ async function start() {
     renewPrizes(profile, Date.now());
     audio.hiss(0);
     fillBoard(profile);
+    if (profile.chapter >= STORY.length && !profile.finished) {
+      profile.finished = theEnd = true;
+      particles.sparks(46, 0.85);
+    }
     sceneUniforms.uniforms.uFlame = new Float32Array(4);
     itemLayer.visible = held.visible = ui.view.visible = false;
     const coins = collectIncome(profile, Date.now());
@@ -391,6 +425,11 @@ async function start() {
   function act(id: ButtonId) {
     const current = work;
     switch (id) {
+      case 'theEnd':
+        theEnd = true;
+        audio.layerDone();
+        refreshPanels();
+        return;
       case 'settings':
         settings = true;
         audio.pickup();
@@ -464,7 +503,7 @@ async function start() {
         audio.pickup();
         if (income > 0) closeIncome();
         else {
-          settings = false;
+          settings = theEnd = false;
           refreshPanels();
         }
         return;
@@ -675,7 +714,7 @@ async function start() {
       if (popup.open) act('ok');
       else if (screen === 'work') act('settings');
       else if (screen === 'finale') act('next');
-      else if (screen === 'shop') act(page !== 'main' ? 'back' : parked ? 'resume' : profile.chapter < STORY.length && profile.coins >= storyPrice(profile.chapter) ? 'story' : 'board');
+      else if (screen === 'shop') act(page !== 'main' ? 'back' : parked ? 'resume' : 'settings');
     },
   });
 
@@ -788,7 +827,7 @@ async function start() {
 
     panel.update(dt, time);
     popup.update(dt, time);
-    purse.update(dt, profile.coins, income > 0 || (screen !== 'work' && !settings));
+    purse.update(dt, profile.coins, income > 0 || (screen !== 'work' && !settings && !theEnd));
     decor.update(dt, time, screen === 'shop' ? 0 : sceneUniforms.uniforms.uFlame[3]);
     if (!item || screen === 'shop') return;
 
@@ -816,13 +855,13 @@ async function start() {
   audio.setEnabled(platform.isAudioEnabled());
   platform.onAudioEnabledChange((enabled) => audio.setEnabled(enabled));
 
-  // The first frame is the empty bench: the item appears once the save is known.
+  // Nothing of the game is shown until the save is known.
+  const layers = [bench.mesh, stage, ui.view, panel.view, popup.view, purse.view];
+  for (const layer of layers) layer.renderable = false;
   itemLayer.visible = held.visible = ui.view.visible = false;
   layout = computeLayout(app.screen.width, app.screen.height, 0);
   Object.assign(view, { cx: layout.cx, cy: layout.cy, half: layout.half });
   applyView();
-  app.render();
-  platform.firstFrameReady();
 
   // YouTube may pause the game at any moment, even while the save is still loading.
   platform.onPauseChange((value) => {
@@ -877,9 +916,19 @@ async function start() {
       },
     });
   }
+  input.scale = fit();
   relayout(true);
 
-  app.renderer.on('resize', () => relayout(true));
+  window.addEventListener('resize', () => {
+    input.scale = fit();
+    relayout(true);
+    // Resizing clears the canvas, and the paused game would not draw it again.
+    app.render();
+  });
+  app.ticker.remove(animateLoading);
+  loading.destroy({ children: true });
+  for (const layer of layers) layer.renderable = true;
+  app.render();
   app.ticker.add((ticker) => frame(Math.min(ticker.deltaMS / 1000, 0.05)));
   platform.gameReady();
 }

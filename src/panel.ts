@@ -2,7 +2,7 @@ import { Container, Graphics, Text } from 'pixi.js';
 import { drawClient, drawHeart, HEARTS } from './clients';
 import { drawGood, drawLamp, GOODS, isOn, isOwned, LIGHT_PRICES } from './decor';
 import { adOpens, FRIEND_GIFT, MAX_LEVEL, priceOf, prizeAt, PRIZES, SHELF, storyPrice, tipOf, UPGRADES } from './economy';
-import { ACCENT, coin, DARK, drawArrow, drawBack, drawBoard, drawCheck, drawChest, drawDecor, drawGear, drawGift, drawParcel, drawShelfItem, drawToolbox, adLabel } from './icons';
+import { ACCENT, coin, DARK, drawArrow, drawBack, drawBoard, drawCheck, drawChest, drawDecor, drawGear, drawGift, drawMedal, drawParcel, drawShelfItem, drawToolbox, adLabel } from './icons';
 import { MAX_VOLUME, type SoundGroup } from './audio';
 import { words } from './lang';
 import { contains, type Layout, type Rect } from './layout';
@@ -17,7 +17,7 @@ export type SettingId = SoundGroup | 'vibration' | 'hints' | 'effects' | 'lefty'
 
 export type ButtonId =
   | 'next' | 'double' | 'gift' | 'ok' | 'doubleIncome'
-  | 'story' | 'board' | 'gold' | 'decor' | 'back' | 'settings' | 'leave' | 'resume' | 'lights'
+  | 'story' | 'board' | 'gold' | 'decor' | 'back' | 'settings' | 'theEnd' | 'leave' | 'resume' | 'lights'
   | `set:${SettingId}`
   | 'tools' | 'daily' | 'prize' | `power:${PowerId}`
   | `take:${number}` | `good:${string}`
@@ -86,6 +86,16 @@ export class Panel {
     this.buttons.push({ id, rect, view, frame, primary: !!opts.primary, chosen: !!opts.chosen, enabled: opts.enabled ?? true, scale: 0.8 });
   }
 
+  /** Screen pixels in one game pixel. */
+  density = 1;
+
+  /** Texts on scaled buttons get as many pixels as they take on the screen. */
+  private sharpen(node: Container, scale: number) {
+    const own = scale * Math.abs(node.scale.x);
+    if (node instanceof Text) node.resolution = Math.max(1, own);
+    else for (const child of node.children) this.sharpen(child, own);
+  }
+
   private begin(focusOn?: ButtonId) {
     // Keep the focus on the same button when the panel is rebuilt.
     const current = this.buttons[this.focus]?.id ?? focusOn;
@@ -95,6 +105,7 @@ export class Panel {
       const fallback = this.buttons.findIndex((b) => b.primary);
       this.focus = Math.max(0, at >= 0 ? at : fallback);
       this.update(0, 0);
+      this.sharpen(this.view, this.density);
     };
   }
 
@@ -241,6 +252,34 @@ export class Panel {
     } else {
       this.add('ok', { x: width / 2 - size / 2, y: by, w: size, h: size }, drawCheck(), { primary: true });
     }
+    end();
+  }
+
+  /** The last story item is done: nothing new is coming but orders. */
+  theEnd({ width, height }: Layout) {
+    const end = this.begin('ok');
+    const w = Math.min(width - GAP * 2, 420);
+    const h = Math.min(height - GAP * 2, 300);
+    const x = (width - w) / 2;
+    const y = (height - h) / 2;
+    const medal = drawMedal();
+    medal.position.set(width / 2, y + 52);
+    const [first, ...rest] = words.theEnd;
+    const title = fitted(label(first, 24, ACCENT), w - 24);
+    title.position.set(width / 2, y + 118);
+    const body = label(rest.join('\n'), 17);
+    body.style.align = 'center';
+    body.style.lineHeight = 25;
+    fitted(body, w - 24).position.set(width / 2, y + 178);
+    this.decorate(
+      new Graphics().rect(0, 0, width, height).fill({ color: 0x0c0704, alpha: 0.6 }),
+      new Graphics().roundRect(x, y, w, h, 18).fill(0x2a1b12).stroke({ width: 2, color: ACCENT }),
+      medal,
+      title,
+      body,
+    );
+    const bw = Math.min(w - 24, 220);
+    this.add('ok', { x: (width - bw) / 2, y: y + h - 64, w: bw, h: 52 }, this.exact(bw, fitted(label(words.resume, 19, DARK), bw - 24)), { primary: true });
     end();
   }
 
@@ -505,7 +544,7 @@ export class Panel {
     if (opts.parked) parcels.push('resume');
     else {
       // One item at a time: nothing new while another one waits on the bench.
-      if (profile.chapter < STORY.length) parcels.push('story');
+      parcels.push(profile.chapter < STORY.length ? 'story' : 'theEnd');
       parcels.push('board');
       if (opts.ads || profile.gold) parcels.push('gold');
     }
@@ -596,7 +635,7 @@ export class Panel {
     const lines = narrow ? [row({ ...boxes, h: 60 }, half, 1), row({ ...boxes, y: boxes.y + 60 + GAP, h: 60 }, parcels.length - half, 1)].flat() : row(boxes, parcels.length, 1);
     lines.forEach((rect, i) => {
       const id = parcels[i];
-      const icon = id === 'board' ? drawBoard() : id === 'decor' ? drawDecor() : id === 'daily' ? drawChest(profile.prize <= PRIZES.length) : id === 'resume' ? this.bench(opts.parked!) : drawParcel(id === 'gold');
+      const icon = id === 'board' ? drawBoard() : id === 'decor' ? drawDecor() : id === 'daily' ? drawChest(profile.prize <= PRIZES.length) : id === 'theEnd' ? drawMedal() : id === 'resume' ? this.bench(opts.parked!) : drawParcel(id === 'gold');
       const badge = new Container();
       icon.scale.set(0.82);
       badge.addChild(icon);
