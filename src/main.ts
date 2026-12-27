@@ -59,6 +59,15 @@ async function start() {
   }
   fit();
 
+  // YouTube may pause the game at any moment, even on the loading screen.
+  platform.onPauseChange((paused) => {
+    // Pixi runs its own housekeeping loop besides the one of the game.
+    for (const ticker of [app.ticker, Ticker.system]) {
+      if (paused) ticker.stop();
+      else ticker.start();
+    }
+  });
+
   // The loading screen goes first: baking the textures and reading the save take a moment.
   const loading = new Container();
   const loadingText = new Text({ text: words.loading, style: { fontFamily: 'Georgia, "Times New Roman", serif', fontWeight: '700', fontSize: 28, fill: 0xf5c76a } });
@@ -73,6 +82,7 @@ async function start() {
   platform.firstFrameReady();
   // Let the browser show it before the long work.
   await new Promise((done) => setTimeout(done));
+  await platform.resumed();
 
   const noise = new NoiseMap(1907);
   const grime = new Grime(noise);
@@ -863,24 +873,35 @@ async function start() {
   Object.assign(view, { cx: layout.cx, cy: layout.cy, half: layout.half });
   applyView();
 
-  // YouTube may pause the game at any moment, even while the save is still loading.
-  platform.onPauseChange((value) => {
-    input.paused = value;
-    if (value) {
+  /** The first screen is on and the player may touch it. */
+  let ready = false;
+  /** The window has changed during a pause, when nothing may be drawn. */
+  let resizeDue = false;
+  function resized() {
+    input.scale = fit();
+    relayout(true);
+    // Resizing clears the canvas.
+    app.render();
+  }
+
+  platform.onPauseChange((paused) => {
+    input.setPaused(paused || !ready);
+    if (paused) {
       release();
-      input.keys.clear();
-      if (item || screen === 'shop') save();
-      app.ticker.stop();
-      // Pixi runs its own housekeeping loop besides the one of the game.
-      Ticker.system.stop();
-    } else {
-      Ticker.system.start();
-      app.ticker.start();
+      audio.setPaused(true);
+      if (ready) save();
+      return;
     }
-    audio.setPaused(value);
+    // Before the sound comes back: it may have been muted meanwhile.
+    audio.setEnabled(platform.isAudioEnabled());
+    audio.setPaused(false);
+    if (resizeDue) resized();
+    resizeDue = false;
   });
 
   const [text, language] = await Promise.all([platform.load(), platform.language()]);
+  // From here to gameReady() everything runs in one go, so no pause can get in between.
+  await platform.resumed();
   setLanguage(language);
   ui.localize();
   const saved = parseSave(text);
@@ -920,16 +941,16 @@ async function start() {
   relayout(true);
 
   window.addEventListener('resize', () => {
-    input.scale = fit();
-    relayout(true);
-    // Resizing clears the canvas, and the paused game would not draw it again.
-    app.render();
+    if (platform.paused()) resizeDue = true;
+    else resized();
   });
   app.ticker.remove(animateLoading);
   loading.destroy({ children: true });
   for (const layer of layers) layer.renderable = true;
   app.render();
   app.ticker.add((ticker) => frame(Math.min(ticker.deltaMS / 1000, 0.05)));
+  ready = true;
+  input.setPaused(false);
   platform.gameReady();
 }
 

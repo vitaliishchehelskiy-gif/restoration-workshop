@@ -43,7 +43,13 @@ export class GameAudio {
 
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
-    if (this.ctx) this.master.gain.setTargetAtTime(enabled ? 0.9 : 0, this.ctx.currentTime, 0.02);
+    if (!this.ctx) return;
+    const { gain } = this.master;
+    const now = this.ctx.currentTime;
+    gain.cancelScheduledValues(now);
+    // The clock stands still during a pause: a fade would be heard after it.
+    if (this.paused) gain.setValueAtTime(enabled ? 0.9 : 0, now);
+    else gain.setTargetAtTime(enabled ? 0.9 : 0, now, 0.02);
   }
 
   /** Never louder than the YouTube setting allows: the master stays behind both groups. */

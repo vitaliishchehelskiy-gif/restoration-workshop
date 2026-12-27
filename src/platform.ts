@@ -46,33 +46,70 @@ if (yt) {
   addEventListener('unhandledrejection', report);
 }
 
-/** One more try after a pause: the cloud may be unavailable for a moment. */
+/** YouTube may pause the game before it has loaded, so the state is tracked from the very start. */
+let paused = false;
+const pauseListeners = new Set<(paused: boolean) => void>();
+function setPaused(value: boolean) {
+  if (paused === value) return;
+  paused = value;
+  for (const listener of [...pauseListeners]) listener(value);
+}
+if (yt) {
+  yt.system.onPause(() => setPaused(true));
+  yt.system.onResume(() => setPaused(false));
+} else if (import.meta.env.DEV) {
+  // YouTube forbids the Page Visibility API: only the dev server uses it.
+  document.addEventListener('visibilitychange', () => setPaused(document.hidden));
+}
+
+/** Resolves at once, or as soon as YouTube lets the game go on. */
+async function resumed(): Promise<void> {
+  if (!paused) return;
+  await new Promise<void>((done) => {
+    const listener = () => {
+      pauseListeners.delete(listener);
+      done();
+    };
+    pauseListeners.add(listener);
+  });
+  // The game may have been paused again in the meantime.
+  return resumed();
+}
+
+/** One more try after a while: the cloud may be unavailable for a moment. */
 async function read(): Promise<string | null> {
   if (!yt) return import.meta.env.DEV ? localStorage.getItem(LOCAL_KEY) : null;
   try {
     return await yt.game.loadData();
   } catch {
     await wait(600);
+    await resumed();
     return yt.game.loadData();
   }
 }
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
+async function requestReward(id: RewardId): Promise<boolean> {
+  try {
+    if (yt?.ads) return (await yt.ads.requestRewardedAd(id)) === true;
+    if (!simulated) return false;
+    await simulate(id);
+    return true;
+  } catch (error) {
+    console.warn('Rewarded ad failed', error);
+    return false;
+  }
+}
+
 export const platform = {
   rewardedAvailable: !!yt?.ads || simulated,
 
-  /** Resolves to true only when the player has earned the reward. Never rejects. */
+  /** Resolves to true only when the player has earned the reward, and not before the pause for the ad is over. Never rejects. */
   async rewarded(id: RewardId): Promise<boolean> {
-    try {
-      if (yt?.ads) return (await yt.ads.requestRewardedAd(id)) === true;
-      if (!simulated) return false;
-      await simulate(id);
-      return true;
-    } catch (error) {
-      console.warn('Rewarded ad failed', error);
-      return false;
-    }
+    const earned = await requestReward(id);
+    await resumed();
+    return earned;
   },
 
   async interstitial(): Promise<void> {
@@ -101,14 +138,12 @@ export const platform = {
   isAudioEnabled: () => yt?.system.isAudioEnabled() ?? true,
   onAudioEnabledChange: (cb: (enabled: boolean) => void) => yt?.system.onAudioEnabledChange(cb),
 
+  paused: () => paused,
+  resumed,
+  /** Also reports a pause that has begun before the call. */
   onPauseChange(cb: (paused: boolean) => void) {
-    if (yt) {
-      yt.system.onPause(() => cb(true));
-      yt.system.onResume(() => cb(false));
-    } else if (import.meta.env.DEV) {
-      // YouTube forbids the Page Visibility API: only the dev server uses it.
-      document.addEventListener('visibilitychange', () => cb(document.hidden));
-    }
+    pauseListeners.add(cb);
+    if (paused) cb(true);
   },
 
   /** Returns an empty string when there is no save or it could not be read. */

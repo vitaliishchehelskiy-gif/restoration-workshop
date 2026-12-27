@@ -13,11 +13,18 @@ export interface InputHandler {
 /** Pointer (touch + mouse) and keyboard input. Only the first finger drives the tool. */
 export class Input {
   readonly keys = new Set<string>();
-  /** Nothing reacts while YouTube keeps the game paused. */
-  paused = false;
+  /** Nothing reacts until the game is ready and while YouTube keeps it paused. */
+  private paused = true;
   /** Game pixels in one CSS pixel. */
   scale = 1;
   private pointerId: number | null = null;
+
+  setPaused(paused: boolean) {
+    this.paused = paused;
+    // The release may never arrive during a pause, and then no other finger would work.
+    this.pointerId = null;
+    this.keys.clear();
+  }
 
   constructor(canvas: HTMLCanvasElement, handler: InputHandler) {
     const isTouch = (e: PointerEvent) => e.pointerType === 'touch';
@@ -33,6 +40,7 @@ export class Input {
       handler.down(e.clientX * this.scale, e.clientY * this.scale, isTouch(e));
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (this.paused) return;
       if (this.pointerId === null ? isTouch(e) : e.pointerId !== this.pointerId) return;
       handler.move(e.clientX * this.scale, e.clientY * this.scale, isTouch(e));
     });
