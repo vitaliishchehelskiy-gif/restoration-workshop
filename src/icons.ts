@@ -2,6 +2,7 @@ import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { drawKitIcon } from './kit';
 import { words } from './lang';
 import { RELICS } from './relics';
+import { PLAYGAMA, type RewardId } from './platform';
 import type { RelicId } from './save';
 import { contour, FORMS, type FormId } from './shapes';
 
@@ -21,20 +22,36 @@ export function drawBolt(g: Graphics) {
   return g.poly([8, -40, -24, 6, -3, 6, -10, 40, 24, -10, 4, -10]).fill(0x7fd4ff).stroke({ width: 3, color: 0xe8f8ff, join: 'round' });
 }
 
-/** Label of a button that shows a rewarded ad: a play sign and the word. */
-export function adLabel(y: number): Container {
+/**
+ * Label of a button that shows a rewarded ad: a play sign and the word, `y` is its middle.
+ * Playgama also wants the reward in words, so there the label has two lines and the icon makes room for it.
+ */
+export function adLabel(y: number, reward: RewardId, icon: Container): Container {
   const view = new Container();
-  const text = new Text({ text: words.ad, resolution: 3, style: { fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 'bold', fontSize: 19, fill: DARK } });
+  const line = (text: string, fontSize: number) =>
+    new Text({ text, resolution: 3, style: { fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 'bold', fontSize, fill: DARK } });
+  const text = line(words.ad, 19);
   const w = text.width + 26;
   text.anchor.set(0, 0.5);
   text.position.set(-w / 2 + 20, 0);
+  const top = PLAYGAMA ? -40 : -14;
   view.addChild(
     new Graphics()
-      .roundRect(-w / 2 - 2, -14, w + 4, 28, 9).fill(0xf4f0e6).stroke({ width: 3, color: DARK })
+      .roundRect(-w / 2 - 2, top, w + 4, 14 - top, 9).fill(0xf4f0e6).stroke({ width: 3, color: DARK })
       .poly([-w / 2 + 5, -6, -w / 2 + 15, 0, -w / 2 + 5, 6]).fill(DARK),
     text,
   );
   view.position.y = y;
+  if (!PLAYGAMA) return view;
+  const prize = line(words.rewards[reward], 24);
+  prize.anchor.set(0.5);
+  prize.scale.set(Math.min(1, (w - 4) / prize.width));
+  prize.position.y = -24;
+  view.addChild(prize);
+  // A little wider than its button of a hundred units, but clear of the next one.
+  view.scale.set(108 / (w + 7));
+  icon.scale.set(icon.scale.x * 0.62);
+  icon.position.set(icon.position.x * 0.62, icon.position.y * 0.62 - 22);
   return view;
 }
 

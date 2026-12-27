@@ -6,6 +6,7 @@ import { ACCENT, coin, DARK, drawArrow, drawBack, drawBoard, drawCheck, drawChes
 import { MAX_VOLUME, type SoundGroup } from './audio';
 import { words } from './lang';
 import { contains, type Layout, type Rect } from './layout';
+import { PLAYGAMA, type RewardId } from './platform';
 import { drawMess, ownsPower, POWER_IDS, POWERS, type PowerId } from './powers';
 import { STORY, type Offer, type Profile, type Work } from './save';
 import { ART, DRAW } from './tools';
@@ -13,7 +14,7 @@ import { createOrder } from './trinket';
 import { PAINTS } from './variants';
 
 /** Rows of the settings: volume steps and switches; each one is a field of the profile. */
-export type SettingId = SoundGroup | 'vibration' | 'hints' | 'effects' | 'lefty';
+export type SettingId = SoundGroup | 'sound' | 'vibration' | 'hints' | 'effects' | 'lefty';
 
 export type ButtonId =
   | 'next' | 'double' | 'gift' | 'ok' | 'doubleIncome'
@@ -77,11 +78,11 @@ export class Panel {
     this.back.addChild(...items);
   }
 
-  private add(id: ButtonId, rect: Rect, icon: Container, opts: { primary?: boolean; chosen?: boolean; enabled?: boolean; ad?: boolean } = {}) {
+  private add(id: ButtonId, rect: Rect, icon: Container, opts: { primary?: boolean; chosen?: boolean; enabled?: boolean; ad?: RewardId | false } = {}) {
     const view = new Container();
     const frame = new Graphics();
     view.addChild(frame, icon);
-    if (opts.ad) view.addChild(adLabel((rect.h / rect.w) * 50 - 12));
+    if (opts.ad) view.addChild(adLabel((rect.h / rect.w) * 50 - 12, opts.ad, icon));
     this.front.addChild(view);
     this.buttons.push({ id, rect, view, frame, primary: !!opts.primary, chosen: !!opts.chosen, enabled: opts.enabled ?? true, scale: 0.8 });
   }
@@ -192,9 +193,9 @@ export class Panel {
       c.position.set(0, -28);
       sum.position.set(0, 3);
       icon.addChild(c, sum);
-      this.add('double', rects.shift()!, icon, { ad: true });
+      this.add('double', rects.shift()!, icon, { ad: 'double_coins' });
     }
-    if (offers.gift) this.add('gift', rects.shift()!, drawGift(), { ad: true });
+    if (offers.gift) this.add('gift', rects.shift()!, drawGift(), { ad: 'secret_slot' });
     this.add('next', rects.shift()!, drawArrow(), { primary: true });
     end();
   }
@@ -247,7 +248,7 @@ export class Panel {
     this.decorate(shade, card, c, text);
     const by = y + w * 0.9 - size - w * 0.1;
     if (double) {
-      this.add('doubleIncome', { x: width / 2 - size - GAP, y: by, w: size, h: size }, label('×2', 40), { ad: true });
+      this.add('doubleIncome', { x: width / 2 - size - GAP, y: by, w: size, h: size }, label('×2', 40), { ad: 'double_offline' });
       this.add('ok', { x: width / 2 + GAP, y: by, w: size, h: size }, drawCheck(), { primary: true });
     } else {
       this.add('ok', { x: width / 2 - size / 2, y: by, w: size, h: size }, drawCheck(), { primary: true });
@@ -288,13 +289,15 @@ export class Panel {
   /** Window with switches; during the work it also leads back to the workshop. */
   settings({ width, height }: Layout, profile: Profile, opts: { vibration: boolean; leave: boolean }) {
     const end = this.begin('ok');
-    const ids: SettingId[] = ['toolSound', 'chimes', ...(opts.vibration ? (['vibration'] as const) : []), 'hints', 'effects', 'lefty'];
+    const ids: SettingId[] = [...(PLAYGAMA ? (['sound', 'toolSound', 'chimes', 'music'] as const) : (['toolSound', 'chimes'] as const)), ...(opts.vibration ? (['vibration'] as const) : []), 'hints', 'effects', 'lefty'];
     const columns = height < 500 ? 2 : 1;
     const rows = Math.ceil(ids.length / columns);
     const pad = 12;
     const w = Math.min(width - GAP * 2, columns > 1 ? 560 : 360);
-    const rowH = Math.min(58, (height - GAP * 2 - pad * 2 - 34) / (rows + 1) - GAP);
-    const h = pad * 2 + 34 + (rows + 1) * (rowH + GAP) - GAP;
+    // The licence of the recorded sounds asks for the names of their authors.
+    const credits = PLAYGAMA ? 14 : 0;
+    const rowH = Math.min(58, (height - GAP * 2 - pad * 2 - 34 - credits) / (rows + 1) - GAP);
+    const h = pad * 2 + 34 + credits + (rows + 1) * (rowH + GAP) - GAP;
     const x = (width - w) / 2;
     const y = (height - h) / 2;
     const title = fitted(label(words.settings, 24, ACCENT), w - pad * 2);
@@ -304,6 +307,11 @@ export class Panel {
       new Graphics().roundRect(x, y, w, h, 18).fill(0x2a1b12).stroke({ width: 2, color: 0x8a6743 }),
       title,
     );
+    if (credits) {
+      const line = fitted(label('Sounds: Oculus Audio Pack 01, Oculus VR, LLC, CC BY 4.0 (edited)', 12, 0xb79a72), w - pad * 2);
+      line.position.set(width / 2, y + h - pad - 2);
+      this.decorate(line);
+    }
     const cellW = (w - pad * 2 - GAP * (columns - 1)) / columns;
     const top = y + pad + 34;
     ids.forEach((id, i) => {
@@ -488,7 +496,7 @@ export class Panel {
         icon.addChild(tool);
       }
       const rect = cell(i);
-      if (current && (i === 0 || ads)) this.add('prize', rect, icon, { primary: true, ad: i > 0 });
+      if (current && (i === 0 || ads)) this.add('prize', rect, icon, { primary: true, ad: i > 0 && 'daily_gift' });
       else {
         // Not a button: a picture of what comes later or is already taken.
         const { x, y, w } = rect;
@@ -650,7 +658,7 @@ export class Panel {
       }
       // The free present of the day is waiting.
       if (id === 'daily' && profile.prize === 0) badge.addChild(new Graphics().circle(36, -36, 11).fill(0xe2483d).stroke({ width: 3, color: 0xfff0d2 }));
-      this.add(id, rect, id === 'story' && !adOpen ? this.priced(badge, price) : badge, { primary: id === 'resume' || id === (affordable ? 'story' : 'board'), enabled: id !== 'story' || affordable || adOpen, ad: id === 'story' ? adOpen : id === 'gold' && !profile.gold });
+      this.add(id, rect, id === 'story' && !adOpen ? this.priced(badge, price) : badge, { primary: id === 'resume' || id === (affordable ? 'story' : 'board'), enabled: id !== 'story' || affordable || adOpen, ad: id === 'story' ? adOpen && 'open_level' : id === 'gold' && !profile.gold && 'gold_box' });
     });
 
     // Small switches in the upper right corner.

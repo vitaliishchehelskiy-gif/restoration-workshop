@@ -1,3 +1,5 @@
+import { PLAYGAMA } from './platform';
+
 export interface InputHandler {
   /** `lift` is true for touch: the tool tip is drawn above the finger. */
   down(x: number, y: number, lift: boolean): void;
@@ -58,7 +60,8 @@ export class Input {
       if (e.repeat || this.paused) return;
       this.keys.add(e.code);
       if (/^(Digit|Numpad)[1-9]$/.test(e.code)) handler.selectTool(Number(e.code.slice(-1)) - 1);
-      if (e.code === 'Escape') handler.cancel();
+      // Playgama leaves Esc to the browser: it ends the full screen.
+      if (e.code === 'Escape' && !PLAYGAMA) handler.cancel();
       if (e.code.startsWith('Arrow')) {
         handler.navigate(Number(e.code === 'ArrowRight') - Number(e.code === 'ArrowLeft'), Number(e.code === 'ArrowDown') - Number(e.code === 'ArrowUp'));
       }

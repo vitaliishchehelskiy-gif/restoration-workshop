@@ -1,15 +1,24 @@
+import { PLAYGAMA } from './platform';
+
 /** The few words that appear in the game. English is the default, as YouTube requires. */
 const EN = {
   title: 'Restoration Workshop',
-  ad: 'AD',
+  ad: PLAYGAMA ? 'WATCH AD' : 'AD',
+  /** What a rewarded ad gives, by its reward id. */
+  rewards: {
+    double_coins: 'Coins ×2', gold_box: 'Golden parcel', turbo_brush: 'Fast brush', secret_slot: 'Gift: 4 pads', double_offline: 'Coins ×2', power_tool: 'Power tool',
+    master_help: 'Skip stage', daily_gift: 'Present', open_level: 'Next story',
+  },
   lid: 'MEND THE THING ✦ MEND THE MEMORY ✦ ',
   dial: 'look inside…',
   loading: 'Loading…',
   theEnd: ['All stories are restored!', 'You have finished the whole collection.', 'Thank you for playing!', 'Customers still bring their orders.'],
   stage: 'Stage',
   settings: 'Settings',
+  sound: 'Sound',
   toolSound: 'Tool sounds',
   chimes: 'Chimes and tunes',
+  music: 'Music',
   vibration: 'Vibration',
   hints: 'Hints',
   effects: 'Dust and sparks',
@@ -27,16 +36,23 @@ const EN = {
 };
 
 const RU: typeof EN = {
-  title: 'Вторая жизнь',
-  ad: 'Реклама',
+  // On Playgama the title is the same in every language, as in the catalog.
+  title: PLAYGAMA ? 'Restoration Workshop' : 'Вторая жизнь',
+  ad: PLAYGAMA ? 'За рекламу' : 'Реклама',
+  rewards: {
+    double_coins: 'Монеты ×2', gold_box: 'Золотая вещь', turbo_brush: 'Быстрая щётка', secret_slot: 'Дар: 4 коврика', double_offline: 'Монеты ×2', power_tool: 'Инструмент',
+    master_help: 'Пройти этап', daily_gift: 'Подарок', open_level: 'Новая история',
+  },
   lid: 'КТО ЧИНИТ ВЕЩИ ✦ ТОТ ЧИНИТ ПАМЯТЬ ✦ ',
   dial: 'загляни внутрь…',
   loading: 'Загрузка…',
   theEnd: ['Все истории восстановлены!', 'Коллекция собрана полностью.', 'Спасибо за игру!', 'Клиенты по-прежнему приносят заказы.'],
   stage: 'Этап',
   settings: 'Настройки',
+  sound: 'Звук',
   toolSound: 'Звук инструментов',
   chimes: 'Звон и мелодии',
+  music: 'Музыка',
   vibration: 'Вибрация',
   hints: 'Подсказки',
   effects: 'Пыль и искры',

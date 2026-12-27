@@ -52,8 +52,11 @@ export interface Profile {
   /** The end of the story has been announced. */
   finished: boolean;
   /** Volume steps, 0 to MAX_VOLUME. */
+  /** Off = the game is silent. Only Playgama has the switch. */
+  sound: boolean;
   toolSound: number;
   chimes: number;
+  music: number;
   vibration: boolean;
   /** The hand that shows the next move. */
   hints: boolean;
@@ -122,8 +125,10 @@ export const newProfile = (): Profile => ({
   friends: Array(CLIENTS).fill(0),
   board: [],
   finished: false,
+  sound: true,
   toolSound: MAX_VOLUME,
   chimes: MAX_VOLUME,
+  music: MAX_VOLUME,
   vibration: true,
   hints: true,
   effects: true,
@@ -223,8 +228,10 @@ export function parseSave(text: string): SaveData | null {
         friends: Array.from({ length: CLIENTS }, (_, i) => int(friends[i], 0, 1e9, 0)),
         board: Array.isArray(p.board) ? p.board.slice(0, 3).flatMap(parseOffer) : [],
         finished: p.finished === true,
+        sound: p.sound !== false,
         toolSound: int(p.toolSound, 0, MAX_VOLUME, MAX_VOLUME),
         chimes: int(p.chimes, 0, MAX_VOLUME, MAX_VOLUME),
+        music: int(p.music, 0, MAX_VOLUME, MAX_VOLUME),
         vibration: p.vibration !== false,
         hints: p.hints !== false,
         effects: p.effects !== false,

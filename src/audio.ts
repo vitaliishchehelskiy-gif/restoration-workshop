@@ -1,7 +1,5 @@
 import type { RubId } from './tools';
 
-/** All sounds are synthesised. Loudness and pitch of friction follow the tool speed. */
-
 /** Base loudness and the part added by a rough surface. */
 const LOUDNESS: Record<RubId, [number, number]> = {
   cloth: [0.26, 0.12], brush: [0.3, 0.25], scraper: [0.2, 0.4], polish: [0.26, 0.08], paint: [0.2, 0],
@@ -9,8 +7,8 @@ const LOUDNESS: Record<RubId, [number, number]> = {
 /** Crumb clicks per second on a thick crust. */
 const CRUMBS: Record<RubId, number> = { cloth: 5, brush: 16, scraper: 38, polish: 0, paint: 0 };
 
-/** Friction and motors, and everything else: clicks, bells and tunes. */
-export type SoundGroup = 'toolSound' | 'chimes';
+/** Friction and motors; clicks, bells and tunes; the background melody, which only recorded sounds have. */
+export type SoundGroup = 'toolSound' | 'chimes' | 'music';
 /** Volume steps in the settings, 0 = silent. */
 export const MAX_VOLUME = 3;
 /** Even steps for the ear. */
@@ -18,19 +16,16 @@ const loudness = (volume: number) => (volume / MAX_VOLUME) ** 2;
 
 interface Voice { gain: GainNode; source: AudioBufferSourceNode; filters: BiquadFilterNode[]; base: number[] }
 
-export class GameAudio {
-  private ctx?: AudioContext;
+/** The output with its volumes, shared by the synthesised and the recorded sounds. */
+export abstract class Mixer {
+  protected ctx?: AudioContext;
   private master!: GainNode;
-  /** The two groups with their own volume in the settings. */
-  private buses!: Record<SoundGroup, GainNode>;
-  private volumes: Record<SoundGroup, number> = { toolSound: MAX_VOLUME, chimes: MAX_VOLUME };
-  private noise!: AudioBuffer;
-  private voices!: Record<RubId, Voice>;
-  private static!: Voice;
-  private engine!: { osc: OscillatorNode; gain: GainNode };
+  /** The groups with their own volume in the settings. */
+  protected buses!: Record<SoundGroup, GainNode>;
+  private volumes: Record<SoundGroup, number> = { toolSound: MAX_VOLUME, chimes: MAX_VOLUME, music: MAX_VOLUME };
   private enabled = true;
+  private muted = false;
   private paused = false;
-  private grainDebt = 0;
 
   /** Discrete events can also be felt: milliseconds of vibration. */
   onImpact?: (ms: number) => void;
@@ -41,18 +36,31 @@ export class GameAudio {
     if (!this.paused && this.ctx!.state !== 'running') void this.ctx!.resume();
   }
 
+  /** What the platform allows. */
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
+    this.applyMaster();
+  }
+
+  /** What the player has chosen. */
+  setMuted(muted: boolean) {
+    this.muted = muted;
+    this.applyMaster();
+  }
+
+  private get level() { return this.enabled && !this.muted ? 0.9 : 0; }
+
+  private applyMaster() {
     if (!this.ctx) return;
     const { gain } = this.master;
     const now = this.ctx.currentTime;
     gain.cancelScheduledValues(now);
     // The clock stands still during a pause: a fade would be heard after it.
-    if (this.paused) gain.setValueAtTime(enabled ? 0.9 : 0, now);
-    else gain.setTargetAtTime(enabled ? 0.9 : 0, now, 0.02);
+    if (this.paused) gain.setValueAtTime(this.level, now);
+    else gain.setTargetAtTime(this.level, now, 0.02);
   }
 
-  /** Never louder than the YouTube setting allows: the master stays behind both groups. */
+  /** Never louder than the YouTube setting allows: the master stays behind all groups. */
   setVolume(group: SoundGroup, volume: number) {
     this.volumes[group] = volume;
     if (this.ctx) this.buses[group].gain.setTargetAtTime(loudness(volume), this.ctx.currentTime, 0.02);
@@ -63,10 +71,10 @@ export class GameAudio {
     if (this.ctx) void (paused ? this.ctx.suspend() : this.ctx.resume());
   }
 
-  private build() {
+  protected build() {
     const ctx = (this.ctx = new AudioContext());
     this.master = ctx.createGain();
-    this.master.gain.value = this.enabled ? 0.9 : 0;
+    this.master.gain.value = this.level;
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -14;
     this.master.connect(limiter).connect(ctx.destination);
@@ -76,8 +84,21 @@ export class GameAudio {
       gain.connect(this.master);
       return gain;
     };
-    this.buses = { toolSound: bus('toolSound'), chimes: bus('chimes') };
+    this.buses = { toolSound: bus('toolSound'), chimes: bus('chimes'), music: bus('music') };
+  }
+}
 
+/** All sounds are synthesised. Loudness and pitch of friction follow the tool speed. */
+export class GameAudio extends Mixer {
+  private noise!: AudioBuffer;
+  private voices!: Record<RubId, Voice>;
+  private static!: Voice;
+  private engine!: { osc: OscillatorNode; gain: GainNode };
+  private grainDebt = 0;
+
+  protected build() {
+    super.build();
+    const ctx = this.ctx!;
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const samples = this.noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
@@ -362,3 +383,6 @@ export class GameAudio {
     });
   }
 }
+
+/** Everything the game asks of its sounds. */
+export type Sounds = Pick<GameAudio, keyof GameAudio>;

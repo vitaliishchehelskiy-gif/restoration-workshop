@@ -1,0 +1,8 @@
+Sound effects: "Oculus Audio Pack 01" by Oculus VR, LLC
+https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/
+Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Changes: cut, filtered, levelled, mixed into loops and converted to MP3 (tools/build-sounds.py).
+
+Piano and guitar: Meta Piano and Meta Nylon Guitar from Meta Open Sound, CC0 1.0
+https://github.com/facebookincubator/meta-open-sound
+The melody was written for this game and is played with these recordings.

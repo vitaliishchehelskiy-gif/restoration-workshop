@@ -37,6 +37,7 @@ export class Ui {
   private readonly tray = new Container();
   private tools: Button[] = [];
   private offer: Button | null = null;
+  private readonly wand = drawWand();
   private readonly help: Button;
   private readonly gear: Button;
   private readonly caption = new Text({ text: '', style: { fontFamily: 'Georgia, "Times New Roman", serif', fontWeight: '700', fontSize: 19, lineHeight: 24, fill: 0xfff0d2, dropShadow: { color: 0x000000, alpha: 0.7, blur: 3, distance: 1 } } });
@@ -49,7 +50,7 @@ export class Ui {
   private helpShown = 0;
 
   constructor() {
-    this.help = this.createOffer(drawWand());
+    this.help = this.createOffer(this.wand);
     this.drawHand();
     this.gear = this.createButton();
     this.gear.view.addChild(drawGear());
@@ -73,8 +74,9 @@ export class Ui {
       return button;
     });
     const offered = this.offered;
-    this.offer = offered && this.createOffer(offered === 'turbo' ? drawBolt(new Graphics()) : icon(offered));
-    this.offer?.view.addChild(adLabel(38));
+    const picture = offered && (offered === 'turbo' ? drawBolt(new Graphics()) : icon(offered));
+    this.offer = picture && this.createOffer(picture);
+    if (picture) this.offer?.view.addChild(adLabel(38, offered === 'turbo' ? 'turbo_brush' : 'power_tool', picture));
     const all = [...this.tools, ...(this.offer ? [this.offer] : [])];
     all.forEach((b, i) => {
       if (rects[i]) b.rect = rects[i];
@@ -92,7 +94,7 @@ export class Ui {
 
   /** Add the words; the language is known only after the first frame. */
   localize() {
-    this.help.view.addChild(adLabel(38));
+    this.help.view.addChild(adLabel(38, 'master_help', this.wand));
   }
 
   private createOffer(icon: Graphics): Button {

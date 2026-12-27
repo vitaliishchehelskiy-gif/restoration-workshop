@@ -2,7 +2,7 @@
 // CSP-safe uniform upload: must be imported before the renderer starts.
 import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Text, Ticker } from 'pixi.js';
-import { GameAudio, MAX_VOLUME } from './audio';
+import { GameAudio, MAX_VOLUME, type Sounds } from './audio';
 import { fillBoard, takeOffer } from './board';
 import { Decor, GOODS, LIGHT_PRICES, useGood, WOODS } from './decor';
 import { PickStep } from './crafts';
@@ -16,7 +16,8 @@ import { computeLayout, contains, type Layout } from './layout';
 import { Materials } from './materials';
 import { Panel, Purse, type ButtonId, type SettingId, type ShopPage } from './panel';
 import { Particles } from './particles';
-import { platform, type RewardId } from './platform';
+import { PLAYGAMA, platform, type RewardId } from './platform';
+import { RecordedAudio } from './recorded';
 import { isPower, ownsPower, POWERS, powersFor, type Mess, type PowerId } from './powers';
 import { newProfile, newWork, parseSave, STORY, type ItemKind, type SaveData, type Work } from './save';
 import { createBenchMesh, createSceneUniforms } from './shaders';
@@ -29,7 +30,7 @@ import { Ui, type TrayOffer } from './ui';
 const NEW_STEP_HINT = 1.3;
 const IDLE_HINT = 6;
 const NEXT_STEP_DELAY = 0.75;
-const SAVE_INTERVAL = 2;
+const SAVE_INTERVAL = PLAYGAMA ? 20 : 2;
 /** Seconds of work on one stage before the master offers to help, and the pay if it was finished meanwhile. */
 const HELP_AFTER = 20;
 const HELP_REFUND = 100;
@@ -84,13 +85,16 @@ async function start() {
   await new Promise((done) => setTimeout(done));
   await platform.resumed();
 
+  platform.progress(10);
   const noise = new NoiseMap(1907);
   const grime = new Grime(noise);
   const sceneUniforms = createSceneUniforms();
   const materials = new Materials(sceneUniforms, noise.source);
   const bench = createBenchMesh(sceneUniforms, noise.source);
   const particles = new Particles(bakeParticles());
-  const audio = new GameAudio();
+  const audio: Sounds = PLAYGAMA ? new RecordedAudio() : new GameAudio();
+  await (audio as Partial<RecordedAudio>).load?.((done) => platform.progress(20 + 75 * done));
+  await platform.resumed();
   const ui = new Ui();
   /** Finale and shop share one panel; the income popup lies above everything. */
   const panel = new Panel();
@@ -266,6 +270,7 @@ async function start() {
     screen = 'work';
     goTo(stepIndex, true, work.sub, work.mask);
     if (work.finished) showFinale();
+    else platform.level('level_started', work.kind);
     itemLayer.visible = ui.view.visible = true;
   }
 
@@ -292,6 +297,7 @@ async function start() {
     finishedFor = 0;
     leaving = -1;
     item!.scene.finale();
+    platform.level('level_completed', work.kind);
     relayout(false);
   }
 
@@ -469,7 +475,8 @@ async function start() {
         // Taps meant for the item must not skip the finale.
         if (finishedFor < 0.4) return;
         audio.pickup();
-        if (profile.done >= INTERSTITIAL_AFTER && performance.now() - lastAd >= INTERSTITIAL_GAP * 1000) {
+        // The Playgama Bridge keeps the interval itself.
+        if (profile.done >= INTERSTITIAL_AFTER && (PLAYGAMA || performance.now() - lastAd >= INTERSTITIAL_GAP * 1000)) {
           lastAd = performance.now();
           void platform.interstitial();
         }
@@ -569,15 +576,16 @@ async function start() {
       default: {
         if (id.startsWith('set:')) {
           const field = id.slice(4) as SettingId;
-          if (field === 'toolSound' || field === 'chimes') {
+          if (field === 'toolSound' || field === 'chimes' || field === 'music') {
             // Louder step by step, then silent again.
             profile[field] = (profile[field] + 1) % (MAX_VOLUME + 1);
             audio.setVolume(field, profile[field]);
             // A sample of the new volume.
             if (field === 'toolSound') audio.tap();
-            else audio.layerDone();
+            else if (field === 'chimes') audio.layerDone();
           } else {
             profile[field] = !profile[field];
+            if (field === 'sound') audio.setMuted(!profile.sound);
             audio.snap();
           }
           if (field === 'vibration') audio.onImpact?.(30);
@@ -913,6 +921,8 @@ async function start() {
   }
   audio.setVolume('toolSound', profile.toolSound);
   audio.setVolume('chimes', profile.chimes);
+  audio.setVolume('music', profile.music);
+  audio.setMuted(!profile.sound);
   purse.reset(profile.coins);
   // Playtest shortcut: ?item=box&step=3 opens a stage directly.
   const query = new URLSearchParams(import.meta.env.DEV ? location.search : '');

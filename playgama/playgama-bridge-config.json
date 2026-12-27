@@ -1,0 +1,20 @@
+{
+  "advertisement": {
+    "interstitial": {
+      "placements": [{ "id": "item_done" }]
+    },
+    "rewarded": {
+      "placements": [
+        { "id": "double_coins" },
+        { "id": "gold_box" },
+        { "id": "turbo_brush" },
+        { "id": "secret_slot" },
+        { "id": "double_offline" },
+        { "id": "power_tool" },
+        { "id": "master_help" },
+        { "id": "daily_gift" },
+        { "id": "open_level" }
+      ]
+    }
+  }
+}

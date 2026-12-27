@@ -1,4 +1,4 @@
-import type { GameAudio } from './audio';
+import type { Sounds } from './audio';
 import { DIRT, RUST, type Grime, type LayerId, type ToolSpec } from './grime';
 import type { Particles } from './particles';
 import { BASIN_REACH, pose, type ItemScene, type Point, type Pose } from './stage';
@@ -8,7 +8,7 @@ import type { RubId, ToolId } from './tools';
 import { Graphics } from 'pixi.js';
 
 export interface Workshop {
-  audio: GameAudio;
+  audio: Sounds;
   particles: Particles;
   grime: Grime;
   /** Tool power with the player's upgrades. */
