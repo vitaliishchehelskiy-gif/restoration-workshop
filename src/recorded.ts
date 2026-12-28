@@ -35,36 +35,41 @@ export class RecordedAudio extends Mixer implements Sounds {
   /** The melody is quiet until this moment of the audio clock. */
   private duckedUntil = 0;
 
-  /** A file that fails to load only leaves its sound out. */
-  async load(progress: (done: number) => void) {
-    const names = [...SHOTS, ...LOOPS, ...KEYS.map((key) => `note${key}`)];
+  /** Runs behind the game, which never waits for it. A file that is late or fails only leaves its sound out. */
+  async load() {
     // Decoding needs no permission to play.
     const decoder = new OfflineAudioContext(1, 1, 44100);
-    let done = 0;
-    await Promise.all(names.map(async (name) => {
+    const fetchAll = (names: readonly string[]) => Promise.all(names.map(async (name) => {
       try {
         const response = await fetch(`sounds/${name}.mp3`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         this.buffers.set(name, await decoder.decodeAudioData(await response.arrayBuffer()));
+        const loop = LOOPS.find((id) => id === name);
+        if (loop && this.ctx) this.startLoop(loop);
       } catch (error) {
         console.warn('Sound is missing', name, error);
       }
-      progress(++done / names.length);
     }));
+    await fetchAll([...SHOTS, ...LOOPS.filter((id) => id !== 'music')]);
+    await fetchAll(KEYS.map((key) => `note${key}`));
+    // The melody is more than half of all the bytes.
+    await fetchAll(['music']);
   }
 
   protected build() {
     super.build();
-    for (const id of [...RUBS, 'motor'] as const) this.loop(id, 'toolSound');
-    this.loop('static', 'chimes');
-    this.loop('purr', 'chimes');
-    this.loop('music', 'music');
-    this.voices.music?.gain.gain.setTargetAtTime(MUSIC_LEVEL, this.ctx!.currentTime, 0.8);
+    // The ones still on their way start by themselves, see load().
+    for (const id of LOOPS) this.startLoop(id);
+  }
+
+  private startLoop(id: LoopId) {
+    this.loop(id, id === 'music' ? 'music' : id === 'static' || id === 'purr' ? 'chimes' : 'toolSound');
+    if (id === 'music') this.voices.music?.gain.gain.setTargetAtTime(MUSIC_LEVEL, Math.max(this.ctx!.currentTime, this.duckedUntil), 0.8);
   }
 
   private loop(id: LoopId, group: SoundGroup) {
     const buffer = this.buffers.get(id);
-    if (!buffer) return;
+    if (!buffer || this.voices[id]) return;
     const source = this.ctx!.createBufferSource();
     source.buffer = buffer;
     source.loop = true;

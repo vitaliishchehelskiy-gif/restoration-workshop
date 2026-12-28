@@ -93,8 +93,8 @@ async function start() {
   const bench = createBenchMesh(sceneUniforms, noise.source);
   const particles = new Particles(bakeParticles());
   const audio: Sounds = PLAYGAMA ? new RecordedAudio() : new GameAudio();
-  await (audio as Partial<RecordedAudio>).load?.((done) => platform.progress(20 + 75 * done));
-  await platform.resumed();
+  if (audio instanceof RecordedAudio) void audio.load();
+  platform.progress(50);
   const ui = new Ui();
   /** Finale and shop share one panel; the income popup lies above everything. */
   const panel = new Panel();
@@ -907,6 +907,7 @@ async function start() {
     resizeDue = false;
   });
 
+  platform.progress(70);
   const [text, language] = await Promise.all([platform.load(), platform.language()]);
   // From here to gameReady() everything runs in one go, so no pause can get in between.
   await platform.resumed();
