@@ -3,7 +3,7 @@ import { drawKitIcon } from './kit';
 import { words } from './lang';
 import { RELICS } from './relics';
 import { PLAYGAMA, type RewardId } from './platform';
-import type { RelicId } from './save';
+import { STORY, type RelicId, type StoryId } from './save';
 import { contour, FORMS, type FormId } from './shapes';
 
 /** Flat icons in a -50..50 box, so little text is needed to understand the shop. */
@@ -52,6 +52,32 @@ export function adLabel(y: number, reward: RewardId, icon: Container): Container
   view.scale.set(108 / (w + 7));
   icon.scale.set(icon.scale.x * 0.62);
   icon.position.set(icon.position.x * 0.62, icon.position.y * 0.62 - 22);
+  return view;
+}
+
+/** Button to the next story item: its picture, its name and its place in the collection. */
+export function nextLabel(id: StoryId): Container {
+  const view = new Container();
+  const icon = drawShelfItem(id === 'secret' ? 'watch' : id, true);
+  icon.scale.set(0.5);
+  icon.position.set(-14, -18);
+  const arrow = drawArrow();
+  arrow.scale.set(0.42);
+  arrow.position.set(32, -18);
+  const line = (text: string, fontSize: number, y: number, fill: number) => {
+    const t = new Text({ text, resolution: 3, style: { fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 'bold', fontSize, fill } });
+    t.anchor.set(0.5);
+    t.scale.set(Math.min(1, 100 / t.width));
+    t.position.y = y;
+    return t;
+  };
+  view.addChild(
+    icon,
+    arrow,
+    new Graphics().roundRect(-55, 7, 110, 46, 9).fill(0xf4f0e6).stroke({ width: 3, color: DARK }),
+    line(words.names[id], 19, 20, DARK),
+    line(`${words.next}: ${STORY.indexOf(id) + 1} / ${STORY.length}`, 16, 40, 0x6b4a2b),
+  );
   return view;
 }
 

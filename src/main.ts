@@ -6,7 +6,7 @@ import { GameAudio, MAX_VOLUME, type Sounds } from './audio';
 import { fillBoard, takeOffer } from './board';
 import { Decor, GOODS, LIGHT_PRICES, useGood, WOODS } from './decor';
 import { PickStep } from './crafts';
-import { AD_OPEN_GAP, adOpens, collectIncome, INTERSTITIAL_AFTER, INTERSTITIAL_GAP, payFor, pendingIncome, priceOf, renewPrizes, rewardOf, storyPrice, takePrize, tipped, toolSpec, type UpgradeId } from './economy';
+import { AD_OPEN_GAP, adOpens, collectIncome, INTERSTITIAL_AFTER, INTERSTITIAL_GAP, nextStory, payFor, pendingIncome, priceOf, renewPrizes, rewardOf, storyPrice, takePrize, tipped, toolSpec, type UpgradeId } from './economy';
 import { Grime } from './grime';
 import { GIFT_PADS, PADS } from './icons';
 import { Input } from './input';
@@ -23,6 +23,7 @@ import { newProfile, newWork, parseSave, STORY, type ItemKind, type SaveData, ty
 import { createBenchMesh, createSceneUniforms } from './shaders';
 import { bakeParticles, createRng, NoiseMap } from './textures';
 import { RubStep } from './steps';
+import { Telemetry } from './telemetry';
 import { DRAW, setHandle, type RubId, type ToolId } from './tools';
 import { Ui, type TrayOffer } from './ui';
 
@@ -163,6 +164,7 @@ async function start() {
   };
   /** Seconds spent on this stage; after a while the master offers to finish it. */
   let stageTime = 0;
+  const telemetry = new Telemetry();
   let helpOn = false;
   const offers = () => ({
     double: platform.rewardedAvailable && !work.doubled ? rewardOf(work) : 0,
@@ -209,7 +211,7 @@ async function start() {
 
   /** Rebuild the buttons of the current screen. */
   function refreshPanels() {
-    if (screen === 'finale') panel.finale(layout, offers(), work.client < 0 ? null : { id: work.client, friend: profile.friends[work.client], happy: tipped(work) });
+    if (screen === 'finale') panel.finale(layout, offers(), work.client < 0 ? null : { id: work.client, friend: profile.friends[work.client], happy: tipped(work) }, nextStory(work, profile));
     else if (screen === 'shop') panel.shop(layout, profile, page, { ads: platform.rewardedAvailable, parked });
     else panel.clear();
     if (income > 0) popup.income(layout, income, platform.rewardedAvailable);
@@ -274,6 +276,9 @@ async function start() {
     itemLayer.visible = ui.view.visible = true;
   }
 
+  /** Which item of this player is on the bench, from 1; the statistics do not tell the later ones apart. */
+  const itemNumber = () => Math.min(profile.done + Number(!work.finished), 30);
+
   function goTo(index: number, instant: boolean, sub: readonly number[] = [], mask?: string) {
     stepIndex = index;
     leaving = -1;
@@ -288,6 +293,7 @@ async function start() {
       }
     }
     step().enter(sub);
+    if (!work.finished) telemetry.started(work.kind, index, itemNumber());
     idle = IDLE_HINT - NEW_STEP_HINT;
     relayout(instant);
   }
@@ -353,6 +359,7 @@ async function start() {
     }
     if (!step().done()) return;
     release();
+    telemetry.completed();
     leaving = NEXT_STEP_DELAY;
     item!.scene.sweep();
     if (stepIndex === steps().length - 1) {
@@ -425,6 +432,8 @@ async function start() {
       }
       release();
       const last = at === steps().length - 1;
+      telemetry.help();
+      telemetry.completed();
       if (last) complete();
       load({ ...work, step: last ? at : at + 1, sub: [], mask: undefined });
       particles.sparks(46, 0.85);
@@ -460,6 +469,7 @@ async function start() {
         release();
         settings = false;
         audio.whoosh();
+        telemetry.left();
         openShop(work.finished ? null : snapshot());
         return;
       case 'resume': {
@@ -471,7 +481,7 @@ async function start() {
         save();
         return;
       }
-      case 'next':
+      case 'next': {
         // Taps meant for the item must not skip the finale.
         if (finishedFor < 0.4) return;
         audio.pickup();
@@ -480,8 +490,17 @@ async function start() {
           lastAd = performance.now();
           void platform.interstitial();
         }
-        openShop();
+        const following = nextStory(work, profile);
+        telemetry.next(following ? 'next_item' : 'workshop', itemNumber());
+        if (!following) {
+          openShop();
+          return;
+        }
+        audio.hiss(0);
+        sceneUniforms.uniforms.uFlame = new Float32Array(4);
+        openParcel(following);
         return;
+      }
       case 'double':
         void reward(panel, id, 'double_coins', () => {
           if (current.doubled) return;
@@ -638,6 +657,7 @@ async function start() {
 
   function press(byKeyboard: boolean) {
     audio.unlock();
+    telemetry.touch();
     pressed = true;
     idle = 0;
     if (!busy()) step().down(tip.x, tip.y, byKeyboard);
@@ -895,6 +915,7 @@ async function start() {
   platform.onPauseChange((paused) => {
     input.setPaused(paused || !ready);
     if (paused) {
+      telemetry.paused();
       release();
       audio.setPaused(true);
       if (ready) save();
@@ -959,7 +980,10 @@ async function start() {
   loading.destroy({ children: true });
   for (const layer of layers) layer.renderable = true;
   app.render();
-  app.ticker.add((ticker) => frame(Math.min(ticker.deltaMS / 1000, 0.05)));
+  app.ticker.add((ticker) => {
+    telemetry.frame(ticker.elapsedMS, !busy());
+    frame(Math.min(ticker.deltaMS / 1000, 0.05));
+  });
   ready = true;
   input.setPaused(false);
   platform.gameReady();

@@ -1,4 +1,9 @@
 /// <reference types="vite/client" />
+/** Version from package.json, put in by Vite. */
+declare global {
+  const __GAME_VERSION__: string;
+}
+
 /** Thin wrapper over the YouTube Playables SDK and, in the Playgama build, the Playgama Bridge. Outside both the dev server falls back to browser APIs. */
 
 /** The build made with `vite build --mode playgama`. */
@@ -44,6 +49,7 @@ interface Bridge {
     get(keys: string[], parse: boolean): Promise<(string | null)[]>;
     set(keys: string[], values: string[]): Promise<void>;
   };
+  analytics?: { send(event: string, data?: Record<string, string | number | boolean>): unknown };
   advertisement: {
     isRewardedSupported: boolean;
     isInterstitialSupported: boolean;
@@ -204,6 +210,15 @@ export const platform = {
     // The first item is on the bench a moment before the game is ready.
     if (started) message(event, { level });
     else waiting = () => message(event, { level });
+  },
+
+  /** An anonymous event for the statistics of Playgama. The game never depends on it. */
+  track(event: string, data?: Record<string, string | number | boolean>) {
+    try {
+      pg?.analytics?.send(event, data);
+    } catch (error) {
+      console.warn('Event was not sent', event, error);
+    }
   },
 
   /** Language of the platform interface as a BCP-47 tag. Never rejects and never holds the start for long. */

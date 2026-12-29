@@ -1,7 +1,7 @@
 import type { ToolSpec } from './grime';
 import { RUST } from './grime';
 import { HEARTS } from './clients';
-import { RELIC_IDS, STORY, type ItemKind, type Profile, type Work } from './save';
+import { RELIC_IDS, STORY, type ItemKind, type Profile, type StoryId, type Work } from './save';
 import { isPower, ownsPower, POWER_IDS, POWERS, type PowerId } from './powers';
 import { FORMS } from './shapes';
 import { TOOLS, type RubId } from './tools';
@@ -40,6 +40,12 @@ const EXTRA_INCOME = 0.4;
 /** Seconds between interstitials, and items finished before the first one. */
 export const INTERSTITIAL_GAP = 150;
 export const INTERSTITIAL_AFTER = 2;
+
+/** After the first items the next story follows at once and for free; the workshop with all its choices comes later. */
+const LESSONS = 2;
+/** The story item that follows this one without a visit to the workshop, or null. */
+export const nextStory = (work: Work, p: Profile): StoryId | null =>
+  work.client < 0 && work.kind !== 'order' && p.done <= LESSONS && p.chapter < STORY.length ? STORY[p.chapter] : null;
 
 /** Ladder of presents: the first one is free, the others cost an ad, the last one is a power tool. */
 export const PRIZES = [100, 150, 200, 300];

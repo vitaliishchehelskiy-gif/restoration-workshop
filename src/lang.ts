@@ -4,6 +4,7 @@ import { PLAYGAMA } from './platform';
 const EN = {
   title: 'Restoration Workshop',
   ad: PLAYGAMA ? 'WATCH AD' : 'AD',
+  next: 'Next',
   /** What a rewarded ad gives, by its reward id. */
   rewards: {
     double_coins: 'Coins ×2', gold_box: 'Golden parcel', turbo_brush: 'Fast brush', secret_slot: 'Gift: 4 pads', double_offline: 'Coins ×2', power_tool: 'Power tool',
@@ -39,6 +40,7 @@ const RU: typeof EN = {
   // On Playgama the title is the same in every language, as in the catalog.
   title: PLAYGAMA ? 'Restoration Workshop' : 'Вторая жизнь',
   ad: PLAYGAMA ? 'За рекламу' : 'Реклама',
+  next: 'Дальше',
   rewards: {
     double_coins: 'Монеты ×2', gold_box: 'Золотая вещь', turbo_brush: 'Быстрая щётка', secret_slot: 'Дар: 4 коврика', double_offline: 'Монеты ×2', power_tool: 'Инструмент',
     master_help: 'Пройти этап', daily_gift: 'Подарок', open_level: 'Новая история',

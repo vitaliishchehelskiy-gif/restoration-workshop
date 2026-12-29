@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
+import { version } from './package.json';
 
 /** Playgama wants its Bridge as the very first script and no YouTube code. */
 const playgamaPage: Plugin = {
@@ -21,6 +22,7 @@ export default defineConfig(({ mode }) => {
   return {
     // Both platforms serve the game from an arbitrary path, so asset URLs must be relative.
     base: './',
+    define: { __GAME_VERSION__: JSON.stringify(version) },
     publicDir: playgama ? 'playgama' : false,
     plugins: playgama ? [playgamaPage] : [],
     build: { target: playgama ? 'es2022' : 'es2020', outDir: playgama ? 'dist-playgama' : 'dist' },

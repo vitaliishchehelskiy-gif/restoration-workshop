@@ -2,13 +2,13 @@ import { Container, Graphics, Text } from 'pixi.js';
 import { drawClient, drawHeart, HEARTS } from './clients';
 import { drawGood, drawLamp, GOODS, isOn, isOwned, LIGHT_PRICES } from './decor';
 import { adOpens, FRIEND_GIFT, MAX_LEVEL, priceOf, prizeAt, PRIZES, SHELF, storyPrice, tipOf, UPGRADES } from './economy';
-import { ACCENT, coin, DARK, drawArrow, drawBack, drawBoard, drawCheck, drawChest, drawDecor, drawGear, drawGift, drawMedal, drawParcel, drawShelfItem, drawToolbox, adLabel } from './icons';
+import { ACCENT, coin, DARK, drawArrow, drawBack, drawBoard, drawCheck, drawChest, drawDecor, drawGear, drawGift, drawMedal, drawParcel, drawShelfItem, drawToolbox, adLabel, nextLabel } from './icons';
 import { MAX_VOLUME, type SoundGroup } from './audio';
 import { words } from './lang';
 import { contains, type Layout, type Rect } from './layout';
 import { PLAYGAMA, type RewardId } from './platform';
 import { drawMess, ownsPower, POWER_IDS, POWERS, type PowerId } from './powers';
-import { STORY, type Offer, type Profile, type Work } from './save';
+import { STORY, type Offer, type Profile, type StoryId, type Work } from './save';
 import { ART, DRAW } from './tools';
 import { createOrder } from './trinket';
 import { PAINTS } from './variants';
@@ -181,7 +181,7 @@ export class Panel {
   }
 
   /** "Next" is always there; rewarded offers stand beside it. */
-  finale(layout: Layout, offers: { double: number; gift: boolean }, client: { id: number; friend: number; happy: boolean } | null) {
+  finale(layout: Layout, offers: { double: number; gift: boolean }, client: { id: number; friend: number; happy: boolean } | null, next: StoryId | null) {
     const end = this.begin('next');
     if (client) this.drawThanks(layout, client);
     const rects = [...layout.toolButtons];
@@ -196,7 +196,7 @@ export class Panel {
       this.add('double', rects.shift()!, icon, { ad: 'double_coins' });
     }
     if (offers.gift) this.add('gift', rects.shift()!, drawGift(), { ad: 'secret_slot' });
-    this.add('next', rects.shift()!, drawArrow(), { primary: true });
+    this.add('next', rects.shift()!, next ? nextLabel(next) : drawArrow(), { primary: true });
     end();
   }
 
